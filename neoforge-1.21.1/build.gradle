@@ -1,0 +1,142 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+base {
+    archivesName = "${mod_id}-neoforge-1.21.1"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir project(':core').file('src/main/java')
+            srcDir rootProject.file('common-1.21.1/src/main/java')
+        }
+        resources { srcDir rootProject.file('common-1.21.1/src/main/resources') }
+    }
+    testmod {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = neoforge_version_1_21_1
+    addModdingDependenciesTo(sourceSets.testmod)
+
+    mods {
+        create(mod_id) { sourceSet sourceSets.main }
+        gear_balancer_test { sourceSet sourceSets.testmod }
+    }
+
+    runs {
+        client {
+            client()
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'gear_balancer_test'
+        }
+        packClient {
+            client()
+            systemProperty 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+            systemProperty 'gear_balancer.testitems', 'false'
+            gameDirectory = file(findProperty('packDir') ?: 'run-pack')
+            jvmArgument '-Xmx8G'
+        }
+        uiTest {
+            client()
+            systemProperty 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+            gameDirectory = file('run-ui')
+        }
+        mpServer {
+            server()
+            gameDirectory = file('run-server')
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            programArgument '--nogui'
+        }
+        mpClient {
+            client()
+            gameDirectory = file('run-mp')
+            systemProperty 'gear_balancer.dev', 'server'
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            systemProperty 'gear_balancer.serverdir', file('run-server').absolutePath
+            programArguments.addAll '--quickPlayMultiplayer', 'localhost:25570'
+        }
+        packServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'gear_balancer_dump'
+            systemProperty 'gear_balancer.testitems', 'false'
+            gameDirectory = file(findProperty('packDir') ?: 'run-pack')
+            jvmArgument '-Xmx8G'
+        }
+    }
+}
+
+tasks.withType(ProcessResources).configureEach {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand replaceProperties
+    }
+}
+
+repositories {
+    maven {
+        url = 'https://maven.theillusivec4.top/'
+        content { includeGroup 'top.theillusivec4.curios' }
+    }
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+def compat = (findProperty('compat') ?: 'true') != 'false'
+def guns = (findProperty('guns') ?: 'false') == 'true'
+def bows = (findProperty('bows') ?: 'false') == 'true'
+
+dependencies {
+    compileOnly 'top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1:api'
+    compileOnly 'curse.maven:scorched-guns-1538807:8299074'
+    compileOnly 'curse.maven:framework-549225:7530361'
+    testmodCompileOnly 'top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1:api'
+    testmodCompileOnly 'curse.maven:scorched-guns-1538807:8299074'
+    if (compat) {
+        runtimeOnly 'top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1'
+        runtimeOnly 'curse.maven:placebo-283644:9153039'
+        runtimeOnly 'curse.maven:apothic-attributes-898963:9006294'
+        runtimeOnly 'curse.maven:framework-549225:7530361'
+        runtimeOnly 'curse.maven:geckolib-388172:9748637'
+        runtimeOnly 'curse.maven:scorched-guns-1538807:8299074'
+    }
+    if (guns) {
+        runtimeOnly 'maven.modrinth:timeless-and-classics-zero:tJiZL0He'
+        runtimeOnly 'maven.modrinth:vics-point-blank:7jPye7PA'
+        if (!compat) runtimeOnly 'curse.maven:geckolib-388172:9748637'
+    }
+    if (bows) {
+        runtimeOnly 'curse.maven:the-twilight-forest-227639:7797302'
+        runtimeOnly 'maven.modrinth:ranged-weapon-api:3.0.0+1.21.1-neoforge'
+    }
+}
+
+tasks.register('testmodJar', Jar) {
+    archiveClassifier = 'testmod'
+    from sourceSets.testmod.output
+}

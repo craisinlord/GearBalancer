@@ -1,0 +1,33 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
+        maven { url = 'https://maven.fabricmc.net/' }
+    }
+    plugins {
+        id 'net.fabricmc.fabric-loom' version '1.16.3'
+        id 'net.neoforged.moddev' version '2.0.148'
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'gear-balancer'
+
+include 'core'
+
+def ports = providers.gradleProperty('ports').getOrElse('1.20.1,1.21.1,26.1,26.3').split(',')*.trim()
+
+if (ports.contains('1.20.1')) {
+    include 'forge-1.20.1'
+}
+if (ports.contains('1.21.1')) {
+    include 'neoforge-1.21.1', 'fabric-1.21.1'
+}
+['26.1', '26.3'].each { v ->
+    if (ports.contains(v)) {
+        include "common-$v", "neoforge-$v", "fabric-$v"
+    }
+}

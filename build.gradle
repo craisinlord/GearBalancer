@@ -1,0 +1,37 @@
+plugins {
+    id 'java-library'
+}
+
+allprojects {
+    apply plugin: 'java-library'
+
+    group = mod_group_id
+    version = mod_version
+
+    repositories {
+        mavenCentral()
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.withType(ProcessResources).configureEach {
+        from(rootProject.file('docs/rules-format.md')) {
+            into 'gear_balancer'
+            rename { 'rules-README.md' }
+        }
+        from(rootProject.file('LICENSE')) {
+            rename { 'LICENSE_gear_balancer' }
+        }
+    }
+
+    tasks.withType(Jar).matching { it.name == 'jar' }.configureEach {
+        exclude '**/ScreenProbe*'
+    }
+}
+
+tasks.named('jar') {
+    enabled = false
+}
