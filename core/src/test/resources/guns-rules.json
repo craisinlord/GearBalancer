@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "rules": [
+    {"id": "rocket_rifle", "select": {"items": ["scguns:rocket_rifle"]}, "change": {"field": "gun.damage", "op": "set", "value": 30}},
+    {"id": "dozier_rl", "select": {"items": ["scguns:dozier_rl"]}, "change": {"field": "gun.damage", "op": "set", "value": 36}},
+    {"id": "hammer_gl", "select": {"items": ["scguns:hammer_gl"]}, "change": {"field": "gun.damage", "op": "set", "value": 30}},
+    {"id": "grenade_launchers", "select": {"items": ["scguns:blooper", "scguns:truant", "scguns:triquetra"]}, "change": {"field": "gun.damage", "op": "set", "value": 28}},
+    {"id": "rat_king_and_queen", "select": {"items": ["scguns:rat_king_and_queen"]}, "change": {"field": "gun.damage", "op": "set", "value": 32}},
+    {"id": "flayed_god", "select": {"items": ["scguns:flayed_god"]}, "change": {"field": "gun.damage", "op": "set", "value": 30}},
+    {"id": "nervepinch", "select": {"items": ["scguns:nervepinch"]}, "change": {"field": "gun.damage", "op": "set", "value": 60}},
+    {"id": "astella", "select": {"items": ["scguns:astella"]}, "change": {"field": "gun.damage", "op": "set", "value": 90}}
+  ]
+}
