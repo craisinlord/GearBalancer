@@ -1,0 +1,9 @@
+accessWidener	v2	named
+accessible	field	net/minecraft/world/item/Item	components	Lnet/minecraft/core/component/DataComponentMap;
+mutable	field	net/minecraft/world/item/Item	components	Lnet/minecraft/core/component/DataComponentMap;
+accessible	field	net/minecraft/world/entity/monster/Creeper	explosionRadius	I
+accessible	field	net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase	destroySpeed	F
+mutable	field	net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase	destroySpeed	F
+accessible	field	net/minecraft/world/level/block/state/BlockBehaviour	explosionResistance	F
+mutable	field	net/minecraft/world/level/block/state/BlockBehaviour	explosionResistance	F
+accessible	field	net/minecraft/world/item/CreativeModeTabs	CACHED_PARAMETERS	Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;

@@ -1,0 +1,98 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.16.3'
+}
+
+base {
+    archivesName = "${mod_id}-fabric-1.21.1"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+    maven { url = 'https://maven.wispforest.io/releases/' }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir project(':core').file('src/main/java')
+            srcDir rootProject.file('common-1.21.1/src/main/java')
+        }
+        resources { srcDir rootProject.file('common-1.21.1/src/main/resources') }
+    }
+    testmod {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:1.21.1"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version_1_21_1}"
+    modApi "net.fabricmc.fabric-api:fabric-api:${fabric_api_version_1_21_1}"
+    modCompileOnly "com.terraformersmc:modmenu:${fabric_modmenu_version_1_21_1}"
+    modCompileOnly("io.wispforest:accessories-fabric:${fabric_accessories_version_1_21_1}") { transitive = false }
+    if (findProperty('accessories') == 'true') {
+        modLocalRuntime "io.wispforest:accessories-fabric:${fabric_accessories_version_1_21_1}"
+    }
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/gear_balancer.accesswidener')
+    mods {
+        gear_balancer { sourceSet sourceSets.main }
+        gear_balancer_test { sourceSet sourceSets.testmod }
+    }
+    runs {
+        gameTestServer {
+            server()
+            source sourceSets.testmod
+            runDir 'run-gametest'
+            property 'fabric-api.gametest'
+            property 'fabric-api.gametest.report-file', file('build/gametest/report.xml').absolutePath
+        }
+        uiTest {
+            client()
+            source sourceSets.testmod
+            runDir 'run-ui'
+            property 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+        }
+        mpServer {
+            server()
+            source sourceSets.testmod
+            runDir 'run-server'
+            property 'gear_balancer.console', file('run-server/console').absolutePath
+            programArg 'nogui'
+        }
+        mpClient {
+            client()
+            source sourceSets.testmod
+            runDir 'run-mp'
+            property 'gear_balancer.dev', 'server'
+            property 'gear_balancer.console', file((findProperty('serverDir') ?: 'run-server') + '/console').absolutePath
+            property 'gear_balancer.serverdir', file(findProperty('serverDir') ?: 'run-server').absolutePath
+            programArgs '--quickPlayMultiplayer', 'localhost:25570'
+        }
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('fabric.mod.json') {
+        expand replaceProperties
+    }
+    exclude 'data/neoforge/**', 'data/gear_balancer/loot_modifiers/**'
+}
