@@ -1,0 +1,8 @@
+classTweaker	v1	official
+accessible	field	net/minecraft/world/entity/monster/Creeper	explosionRadius	I
+accessible	field	net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase	destroySpeed	F
+mutable	field	net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase	destroySpeed	F
+accessible	field	net/minecraft/world/level/block/state/BlockBehaviour	explosionResistance	F
+mutable	field	net/minecraft/world/level/block/state/BlockBehaviour	explosionResistance	F
+accessible	field	net/minecraft/world/item/CreativeModeTabs	CACHED_PARAMETERS	Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;
+accessible	field	net/minecraft/world/item/crafting/RecipeManager	recipes	Lnet/minecraft/world/item/crafting/RecipeMap;

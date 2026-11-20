@@ -1,0 +1,11 @@
+tasks.named('compileJava').configure {
+    enabled = false
+}
+
+tasks.named('processResources').configure {
+    enabled = false
+}
+
+tasks.named('jar').configure {
+    enabled = false
+}

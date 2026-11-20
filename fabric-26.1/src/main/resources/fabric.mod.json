@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": ["${mod_authors}"],
+  "license": "${mod_license}",
+  "icon": "gear_balancer.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.craisinlord.gearbalancer.fabric.GearBalancerFabric"],
+    "client": ["com.craisinlord.gearbalancer.fabric.FabricClient"],
+    "modmenu": ["com.craisinlord.gearbalancer.fabric.ModMenuEntry"]
+  },
+  "mixins": ["gear_balancer.mixins.json"],
+  "accessWidener": "gear_balancer.classtweaker",
+  "suggests": {
+    "pointblank": "*"
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "~26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

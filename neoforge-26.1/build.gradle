@@ -1,0 +1,97 @@
+plugins {
+    id 'net.neoforged.moddev'
+}
+
+base {
+    archivesName = "${mod_id}-neoforge-26.1.2"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir project(':core').file('src/main/java')
+            srcDir project(':common-26.1').file('src/main/java')
+        }
+        resources { srcDir project(':common-26.1').file('src/main/resources') }
+    }
+    testmod {
+        java { srcDir project(':common-26.1').file('src/testmod/java') }
+        resources { srcDir project(':common-26.1').file('src/testmod/resources') }
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = neoforge_version_26_1
+    addModdingDependenciesTo(sourceSets.testmod)
+
+    mods {
+        create(mod_id) { sourceSet sourceSets.main }
+        gear_balancer_test { sourceSet sourceSets.testmod }
+    }
+
+    runs {
+        client {
+            client()
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'gear_balancer_test'
+        }
+        uiTest {
+            client()
+            systemProperty 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+            gameDirectory = file('run-ui')
+        }
+    }
+}
+
+tasks.withType(ProcessResources).configureEach {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand replaceProperties
+    }
+}
+
+tasks.register('testmodJar', Jar) {
+    archiveClassifier = 'testmod'
+    from sourceSets.testmod.output
+}
+
+repositories {
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+if ((findProperty('bows') ?: 'false') == 'true') {
+    dependencies {
+        runtimeOnly 'curse.maven:the-twilight-forest-227639:9783339'
+        runtimeOnly 'maven.modrinth:ranged-weapon-api:4.0.0+26.1.2-neoforge'
+    }
+}
+
+if ((findProperty('guns') ?: 'false') == 'true') {
+    dependencies {
+        runtimeOnly 'maven.modrinth:vics-point-blank:XAvbl4Gc'
+        runtimeOnly 'maven.modrinth:geckolib:1MNDO4Vd'
+    }
+}
