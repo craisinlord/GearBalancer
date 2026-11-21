@@ -1,0 +1,77 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+base {
+    archivesName = "${mod_id}-fabric-26.3"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+def common = rootProject.file('common-26.3')
+
+sourceSets {
+    main {
+        java {
+            srcDir project(':core').file('src/main/java')
+            srcDir new File(common, 'src/main/java')
+        }
+        resources { srcDir new File(common, 'src/main/resources') }
+    }
+    testmod {
+        java { srcDir new File(common, 'src/testmod/java') }
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version_26_3}"
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version_26_3}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version_26_3}"
+    compileOnly "com.terraformersmc:modmenu:21.0.1"
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/gear_balancer.accesswidener')
+    runs {
+        gameTestServer {
+            server()
+            source sourceSets.testmod
+            runDir 'run-gametest'
+            property 'fabric-api.gametest'
+        }
+        uiTest {
+            client()
+            source sourceSets.testmod
+            runDir 'run-ui'
+            property 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs << '-Xmaxerrs' << '5000'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('fabric.mod.json') {
+        expand replaceProperties
+    }
+}

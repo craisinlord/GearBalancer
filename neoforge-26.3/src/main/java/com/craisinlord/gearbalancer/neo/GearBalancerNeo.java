@@ -1,0 +1,129 @@
+package com.craisinlord.gearbalancer.neo;
+
+import com.craisinlord.gearbalancer.Common;
+import com.craisinlord.gearbalancer.Platform;
+import com.craisinlord.gearbalancer.ServerHooks;
+import com.craisinlord.gearbalancer.rules.Hooks;
+import com.craisinlord.gearbalancer.rules.ProjectileRules;
+import com.craisinlord.gearbalancer.rules.Removal;
+import com.craisinlord.gearbalancer.rules.RuleCommands;
+import com.craisinlord.gearbalancer.rules.RuleEngine;
+import com.craisinlord.gearbalancer.rules.ToolRules;
+import com.craisinlord.gearbalancer.rules.WorldRules;
+import com.craisinlord.gearbalancer.sync.Payloads;
+import com.craisinlord.gearbalancer.sync.Sync;
+import com.mojang.serialization.MapCodec;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
+import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PermissionsChangedEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
+
+@Mod(Common.ID)
+public final class GearBalancerNeo {
+    private static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> LOOT = DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, Common.ID);
+
+    public GearBalancerNeo(IEventBus bus, Dist dist) {
+        Platform.set(new NeoPlatform());
+        NeoHooks.when(Hooks.Kind.SERVER_TICK, ServerTickEvent.Post.class, event -> ServerHooks.tick(event.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent event) -> {
+            ServerHooks.starting();
+            Sync.reload(event.getServer());
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> ServerHooks.stopped());
+        NeoHooks.when(Hooks.Kind.ATTRIBUTES, EventPriority.LOWEST, ItemAttributeModifierEvent.class, GearBalancerNeo::attributes);
+        NeoForge.EVENT_BUS.addListener((DefaultDataComponentsBoundEvent event) -> {
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (event.getUpdateCause() == DefaultDataComponentsBoundEvent.UpdateCause.SERVER_DATA_LOAD && server != null) Sync.reload(server, false);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (OnDatapackSyncEvent event) -> ServerHooks.datapackSync(event.getPlayerList().getServer()));
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> RuleCommands.register(event.getDispatcher()));
+        NeoHooks.when(Hooks.Kind.MINING, PlayerEvent.BreakSpeed.class, event -> event.setNewSpeed(WorldRules.breakSpeed(event.getState(), event.getNewSpeed())));
+        NeoHooks.when(Hooks.Kind.TOOLS, PlayerEvent.BreakSpeed.class, event -> event.setNewSpeed(ToolRules.speed(event.getEntity(), event.getState(), event.getNewSpeed())));
+        NeoHooks.when(Hooks.Kind.TOOLS, PlayerEvent.HarvestCheck.class, event -> event.setCanHarvest(ToolRules.harvest(event.getEntity(), event.getTargetBlock(), event.canHarvest())));
+        NeoHooks.when(Hooks.Kind.CHUNKS, ChunkEvent.Load.class, event -> {
+            if (!event.getLevel().isClientSide() && event.getChunk() instanceof LevelChunk chunk) ServerHooks.chunkLoaded(chunk);
+        });
+        NeoHooks.when(Hooks.Kind.MOBS, EventPriority.LOW, EntityJoinLevelEvent.class, event -> {
+            if (ServerHooks.blocksJoin(event.getEntity())) event.setCanceled(true);
+        });
+        NeoHooks.when(Hooks.Kind.HURT, EventPriority.HIGHEST, LivingIncomingDamageEvent.class, event -> event.setAmount(ProjectileRules.hurt(event.getSource(), event.getAmount())));
+        NeoHooks.when(Hooks.Kind.VILLAGERS, PlayerInteractEvent.EntityInteract.class, event -> ServerHooks.interacted(event.getTarget()));
+        LOOT.register("remove_items", () -> RemoveItemsModifier.CODEC);
+        LOOT.register(bus);
+        bus.addListener(GearBalancerNeo::tabs);
+        bus.addListener(GearBalancerNeo::payloads);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) Sync.hello(player);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) Sync.loggedOut(player);
+        });
+        NeoForge.EVENT_BUS.addListener((PermissionsChangedEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) Sync.permissionsChanged(player);
+        });
+        if (dist.isClient()) NeoClient.register(bus);
+        NeoHooks.start();
+    }
+
+    private static void tabs(BuildCreativeModeTabContentsEvent event) {
+        for (ItemStack stack : new ArrayList<>(event.getParentEntries())) if (Removal.hidden(stack.getItem())) event.remove(stack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        for (ItemStack stack : new ArrayList<>(event.getSearchEntries())) if (Removal.hidden(stack.getItem())) event.remove(stack, CreativeModeTab.TabVisibility.SEARCH_TAB_ONLY);
+    }
+
+    private static void payloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1").optional();
+        toClient(registrar, Payloads.Hello.TYPE, Payloads.Hello.CODEC);
+        toClient(registrar, Payloads.Chunk.TYPE, Payloads.Chunk.CODEC);
+        toClient(registrar, Payloads.Originals.TYPE, Payloads.Originals.CODEC);
+        toClient(registrar, Payloads.Result.TYPE, Payloads.Result.CODEC);
+        registrar.playToServer(Payloads.Want.TYPE, Payloads.Want.CODEC, (payload, context) -> context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) Sync.want(player, payload.hash());
+        }));
+        registrar.playToServer(Payloads.Edit.TYPE, Payloads.Edit.CODEC, (payload, context) -> context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) Sync.edit(player, payload);
+        }));
+    }
+
+    private static <T extends CustomPacketPayload> void toClient(PayloadRegistrar registrar, CustomPacketPayload.Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
+        registrar.playToClient(type, codec, (payload, context) -> context.enqueueWork(() -> Sync.toClient.accept(payload)));
+    }
+
+    private static void attributes(ItemAttributeModifierEvent event) {
+        List<ItemAttributeModifiers.Entry> out = RuleEngine.modify(event.getItemStack(), event.getModifiers());
+        if (out == null) return;
+        event.clearModifiers();
+        for (ItemAttributeModifiers.Entry entry : out) event.addModifier(entry.attribute(), entry.modifier(), entry.slot());
+    }
+}

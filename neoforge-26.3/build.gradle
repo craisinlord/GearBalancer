@@ -1,0 +1,91 @@
+plugins {
+    id 'net.neoforged.moddev'
+}
+
+base {
+    archivesName = "${mod_id}-neoforge-26.3"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+def common = rootProject.file('common-26.3')
+
+sourceSets {
+    main {
+        java {
+            srcDir project(':core').file('src/main/java')
+            srcDir new File(common, 'src/main/java')
+        }
+        resources { srcDir new File(common, 'src/main/resources') }
+    }
+    testmod {
+        java { srcDir new File(common, 'src/testmod/java') }
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = neoforge_version_26_3
+    addModdingDependenciesTo(sourceSets.testmod)
+
+    mods {
+        create(mod_id) { sourceSet sourceSets.main }
+        gear_balancer_test { sourceSet sourceSets.testmod }
+    }
+
+    runs {
+        client {
+            client()
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'gear_balancer_test'
+        }
+        uiTest {
+            client()
+            systemProperty 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+            gameDirectory = file('run-ui')
+        }
+        mpServer {
+            server()
+            gameDirectory = file('run-server')
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            programArgument '--nogui'
+        }
+        mpClient {
+            client()
+            gameDirectory = file('run-mp')
+            systemProperty 'gear_balancer.dev', 'server'
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            systemProperty 'gear_balancer.serverdir', file('run-server').absolutePath
+            programArguments.addAll '--quickPlayMultiplayer', 'localhost:25570'
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs << '-Xmaxerrs' << '5000'
+}
+
+tasks.withType(ProcessResources).configureEach {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand replaceProperties
+    }
+}
+
+tasks.register('testmodJar', Jar) {
+    archiveClassifier = 'testmod'
+    from sourceSets.testmod.output
+}
