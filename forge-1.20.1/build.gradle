@@ -1,0 +1,137 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.148'
+}
+
+base {
+    archivesName = "${mod_id}-forge-1.20.1"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+sourceSets {
+    main {
+        java { srcDir project(':core').file('src/main/java') }
+    }
+    testmod {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+legacyForge {
+    version = forge_version_1_20_1
+    addModdingDependenciesTo(sourceSets.testmod)
+
+    mods {
+        create(mod_id) { sourceSet sourceSets.main }
+        gear_balancer_test { sourceSet sourceSets.testmod }
+    }
+
+    runs {
+        client {
+            client()
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'forge.enabledGameTestNamespaces', 'gear_balancer_test'
+        }
+        uiTest {
+            client()
+            systemProperty 'gear_balancer.dev', findProperty('dev') ?: 'ui'
+            gameDirectory = file('run-ui')
+        }
+        mpServer {
+            server()
+            gameDirectory = file('run-server')
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            programArgument '--nogui'
+        }
+        mpClient {
+            client()
+            gameDirectory = file('run-mp')
+            systemProperty 'gear_balancer.dev', 'server'
+            systemProperty 'gear_balancer.console', file('run-server/console').absolutePath
+            systemProperty 'gear_balancer.serverdir', file('run-server').absolutePath
+            programArguments.addAll '--quickPlayMultiplayer', 'localhost:25570'
+        }
+        packServer {
+            type = 'gameTestServer'
+            systemProperty 'forge.enabledGameTestNamespaces', 'gear_balancer_dump'
+            systemProperty 'gear_balancer.testitems', 'false'
+            gameDirectory = file(findProperty('packDir') ?: 'run-pack')
+            jvmArgument '-Xmx8G'
+        }
+    }
+}
+
+mixin {
+    config 'gear_balancer_test.mixins.json'
+}
+
+tasks.withType(ProcessResources).configureEach {
+    def replaceProperties = [
+        version        : project.version,
+        mod_id         : mod_id,
+        mod_name       : mod_name,
+        mod_description: mod_description,
+        mod_authors    : mod_authors,
+        mod_license    : mod_license
+    ]
+    inputs.properties replaceProperties
+    filesMatching('META-INF/mods.toml') {
+        expand replaceProperties
+    }
+}
+
+repositories {
+    maven {
+        url = 'https://maven.theillusivec4.top/'
+        content { includeGroup 'top.theillusivec4.curios' }
+    }
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+def compat = (findProperty('compat') ?: 'true') != 'false'
+def guns = (findProperty('guns') ?: 'false') == 'true'
+
+obfuscation {
+    createRemappingConfiguration(configurations.testmodCompileOnly)
+}
+
+dependencies {
+    modCompileOnly 'top.theillusivec4.curios:curios-forge:5.14.1+1.20.1:api'
+    modCompileOnly 'curse.maven:scorched-guns-802940:7201155'
+    modCompileOnly 'curse.maven:framework-549225:7573740'
+    modTestmodCompileOnly 'top.theillusivec4.curios:curios-forge:5.14.1+1.20.1:api'
+    modTestmodCompileOnly 'curse.maven:scorched-guns-802940:7201155'
+    if (compat) {
+        modRuntimeOnly 'top.theillusivec4.curios:curios-forge:5.14.1+1.20.1'
+        modRuntimeOnly 'curse.maven:placebo-283644:6274231'
+        modRuntimeOnly 'curse.maven:apothic-attributes-898963:5634071'
+        modRuntimeOnly 'curse.maven:framework-549225:7573740'
+        modRuntimeOnly 'curse.maven:geckolib-388172:7025129'
+        modRuntimeOnly 'curse.maven:scorched-guns-802940:7201155'
+    }
+    if (guns) {
+        modRuntimeOnly 'maven.modrinth:timeless-and-classics-zero:4yAbMXbz'
+        modRuntimeOnly 'maven.modrinth:vics-point-blank:d1YyBgcz'
+        if (!compat) modRuntimeOnly 'curse.maven:geckolib-388172:7025129'
+    }
+    if ((findProperty('bows') ?: 'false') == 'true') {
+        modRuntimeOnly 'curse.maven:the-twilight-forest-227639:5468648'
+    }
+}
+
+tasks.register('testmodJar', Jar) {
+    archiveClassifier = 'testmod'
+    from sourceSets.testmod.output
+}
