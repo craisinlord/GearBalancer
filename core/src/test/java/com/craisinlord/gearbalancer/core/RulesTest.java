@@ -264,4 +264,12 @@ class RulesTest {
         assertTrue(read("{\"rules\":[{\"select\":{\"entity\":\"*\"},\"change\":{\"attribute\":\"a:b\",\"op\":\"inject\",\"from\":\"a:a\",\"source\":\"middle\"}}]}").hasErrors());
         assertEquals(List.of("a:a", "a:b", "a:c"), Links.order(Map.of("a:a", List.of("a:b"), "a:b", List.of("a:c"))));
     }
+    @Test
+    void scaleShownLeavesAnItemWithoutTheAttributeAlone() {
+        Rules rules = one("{\"attribute\":\"" + DAMAGE + "\",\"op\":\"scale_shown\",\"value\":2}");
+        assertTrue(run(rules, new ArrayList<>()).isEmpty());
+        assertEquals(12, damage(run(rules, sword(6))), 1.0e-9);
+        Rules set = one("{\"attribute\":\"" + DAMAGE + "\",\"slot\":\"mainhand\",\"op\":\"set_shown\",\"value\":4}");
+        assertEquals(4, damage(run(set, new ArrayList<>())), 1.0e-9);
+    }
 }

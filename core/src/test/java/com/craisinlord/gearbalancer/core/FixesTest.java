@@ -107,4 +107,24 @@ class FixesTest {
         Exchange.Result fire = Exchange.propertyModifier("[items.fire_resistant]\n\"a:b\" = yes\n");
         assertTrue(fire.rules().isEmpty());
     }
+    @Test
+    void scalingAStatAnItemLacksLeavesItAlone() {
+        Rules rules = read("{\"rules\":[{\"id\":\"s\",\"select\":{\"items\":[\"minecraft:arrow\"]},\"change\":["
+                + "{\"field\":\"max_damage\",\"op\":\"multiply\",\"value\":2},{\"field\":\"max_damage\",\"op\":\"offset\",\"value\":50},"
+                + "{\"field\":\"food.nutrition\",\"op\":\"multiply\",\"value\":2},{\"field\":\"food.saturation\",\"op\":\"offset\",\"value\":1},"
+                + "{\"field\":\"max_stack_size\",\"op\":\"set\",\"value\":32}]}]}");
+        assertFalse(rules.hasErrors(), rules.problems.toString());
+        Entry arrow = new Entry();
+        arrow.id = "minecraft:arrow";
+        arrow.plain.put(Keys.STACK, 64.0);
+        Entry out = Preview.apply(arrow, rules.rules, new Rules.Facts("minecraft:arrow", "minecraft", Set.of()), Fixtures::base, "");
+        assertFalse(out.plain.containsKey(Keys.DURABILITY));
+        assertFalse(out.plain.containsKey(Keys.FOOD));
+        assertFalse(out.plain.containsKey(Keys.SATURATION));
+        assertEquals(32.0, out.plain.get(Keys.STACK));
+        Rules set = read("{\"rules\":[{\"id\":\"d\",\"select\":{\"items\":[\"minecraft:arrow\"]},\"change\":{\"field\":\"max_damage\",\"op\":\"set\",\"value\":10}}]}");
+        Entry durable = Preview.apply(arrow, set.rules, new Rules.Facts("minecraft:arrow", "minecraft", Set.of()), Fixtures::base, "");
+        assertEquals(10.0, durable.plain.get(Keys.DURABILITY));
+        assertEquals(1.0, durable.plain.get(Keys.STACK));
+    }
 }

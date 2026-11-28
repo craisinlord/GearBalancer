@@ -53,7 +53,8 @@ public final class Scan {
         BuiltInRegistries.ITEM.forEach(items::add);
         long start = System.nanoTime();
         try {
-            if (buildTabs) CreativeModeTabs.tryRebuildTabContents(features, operatorTabs, registries);
+            // Vanilla only rebuilds its creative search index when its own rebuild runs, so let it run again
+            if (buildTabs && CreativeModeTabs.tryRebuildTabContents(features, operatorTabs, registries)) CreativeModeTabs.CACHED_PARAMETERS = null;
         } catch (Throwable broken) {
             tabErrors.add("rebuild: " + broken);
         }

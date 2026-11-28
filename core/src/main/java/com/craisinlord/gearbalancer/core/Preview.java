@@ -152,6 +152,7 @@ public final class Preview {
                 }
                 continue;
             }
+            if (!out.plain.containsKey(key) && !key.equals(Keys.STACK) && !key.equals(Keys.FIRE) && RuleMath.scales(change)) continue;
             double current = out.plain.getOrDefault(key, key.equals(Keys.STACK) ? 1.0 : 0.0);
             double next = key.equals(Keys.FIRE) ? (change.op().equals("remove") ? 0 : change.value()) : RuleMath.field(current, change);
             if (Double.isNaN(next) || key.equals(Keys.FIRE) && next < 0.5) out.plain.remove(key);

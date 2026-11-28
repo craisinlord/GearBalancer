@@ -78,6 +78,7 @@ final class FieldPatch {
             Rules.Change change = step.change();
             switch (change.field()) {
                 case Rules.MAX_DAMAGE -> {
+                    if (damage == null && RuleMath.scales(change)) continue;
                     double next = RuleMath.field(damage == null ? 0 : damage, change);
                     damage = Double.isNaN(next) ? null : (int) Math.max(1, Math.round(next));
                 }
@@ -91,14 +92,17 @@ final class FieldPatch {
                     foodTouched = true;
                 }
                 case Rules.NUTRITION -> {
+                    if (!hasFood && RuleMath.scales(change)) continue;
                     nutrition = (int) Math.max(0, Math.round(RuleMath.field(nutrition, change)));
                     hasFood = foodTouched = true;
                 }
                 case Rules.SATURATION -> {
+                    if (!hasFood && RuleMath.scales(change)) continue;
                     saturation = (float) Math.max(0, RuleMath.field(saturation, change));
                     hasFood = foodTouched = true;
                 }
                 case Rules.EAT_SECONDS -> {
+                    if (!hasFood && RuleMath.scales(change)) continue;
                     seconds = (float) Math.max(0.05, RuleMath.field(seconds, change));
                     hasFood = foodTouched = true;
                 }

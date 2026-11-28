@@ -77,10 +77,8 @@ final class NeoClient {
         Minecraft game = Minecraft.getInstance();
         if (!tabsDirty || game.player == null || game.level == null || game.getConnection() == null) return;
         tabsDirty = false;
+        // The creative screen rebuilds the tabs and its search index itself once the cache is gone
         CreativeModeTabs.CACHED_PARAMETERS = null;
-        boolean operator = game.player.canUseGameMasterBlocks() && game.options.operatorItemsTab().get();
-        CreativeModeTabs.tryRebuildTabContents(game.getConnection().enabledFeatures(), operator, game.level.registryAccess());
-        game.getConnection().updateSearchTrees();
     }
 
     private static void work() {

@@ -109,6 +109,7 @@ public final class RuleMath {
             case "multiply_base" -> out.add(new StatLine(slot, attribute, StatLine.Op.MULTIPLY_BASE, value, step.modifierId()));
             case "multiply_total" -> out.add(new StatLine(slot, attribute, StatLine.Op.MULTIPLY_TOTAL, value, step.modifierId()));
             case "set_shown", "scale_shown" -> {
+                if (change.op().equals("scale_shown") && matching(out, attribute, slot).isEmpty()) break;
                 if (!withBase(attribute, slot)) {
                     double now = tableValue(out, attribute, slot, 0);
                     double delta = (change.op().equals("set_shown") ? value : now * value) - now;
@@ -151,6 +152,10 @@ public final class RuleMath {
             }
         }
         out.add(new StatLine(slot, attribute, StatLine.Op.ADD, delta, step.modifierId()));
+    }
+
+    public static boolean scales(Rules.Change change) {
+        return change.op().equals("multiply") || change.op().equals("offset");
     }
 
     public static double field(double current, Rules.Change change) {
