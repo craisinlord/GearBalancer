@@ -88,6 +88,7 @@ final class FieldPatch {
         if (steps.stream().allMatch(step -> untouched(step.change().field()))) return;
         DataComponentMap.Builder builder = DataComponentMap.builder().addAll(original);
         Integer damage = original.get(DataComponents.MAX_DAMAGE);
+        boolean hadDamage = damage != null;
         Integer stack = original.get(DataComponents.MAX_STACK_SIZE);
         boolean fire = Gear.fire(original);
         FoodProperties oldFood = original.get(DataComponents.FOOD);
@@ -157,8 +158,13 @@ final class FieldPatch {
             }
         }
         if (damage != null && stack != null && stack > 1) {
-            Common.LOGGER.warn("Gear Balancer rules: {} cannot have durability and stack more than 1. Stack size stays 1", id);
-            stack = 1;
+            if (hadDamage) {
+                Common.LOGGER.warn("Gear Balancer rules: {} cannot have durability and stack more than 1. Stack size stays 1", id);
+                stack = 1;
+            } else {
+                Common.LOGGER.warn("Gear Balancer rules: {} stacks to {}, so it cannot get durability. Set its stack size to 1 first", id, stack);
+                damage = null;
+            }
         }
         if (damage != null) {
             builder.set(DataComponents.MAX_DAMAGE, damage);

@@ -158,7 +158,10 @@ public final class Preview {
             if (Double.isNaN(next) || key.equals(Keys.FIRE) && next < 0.5) out.plain.remove(key);
             else out.plain.put(key, key.equals(Keys.SATURATION) ? next : Math.round(next));
         }
-        if (out.plain.containsKey(Keys.DURABILITY)) out.plain.put(Keys.STACK, 1.0);
+        if (out.plain.containsKey(Keys.DURABILITY)) {
+            if (entry.barePlain(Keys.DURABILITY) == null && out.plain.getOrDefault(Keys.STACK, 1.0) > 1) out.plain.remove(Keys.DURABILITY);
+            else out.plain.put(Keys.STACK, 1.0);
+        }
         return out;
     }
 }

@@ -103,7 +103,10 @@ public final class GearBalancerForge {
             if (Removal.anyRemoved() && !event.getLevel().isClientSide() && event.getTarget() instanceof AbstractVillager trader) trader.getOffers().removeIf(Removal::offerRemoved);
         });
         game.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) Sync.hello(player);
+            if (event.getEntity() instanceof ServerPlayer player) {
+                RuleEngine.dropStaleDamage(player);
+                Sync.hello(player);
+            }
         });
         game.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) Sync.loggedOut(player);

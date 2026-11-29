@@ -90,7 +90,7 @@ class RulesTest {
         List<StatLine> out = run(one("{\"attribute\":\"minecraft:generic.max_health\",\"op\":\"add\",\"value\":4}"), sword(9));
         StatLine added = out.get(out.size() - 1);
         assertEquals("mainhand", added.slot());
-        assertEquals("gear_balancer:r/0", added.modifierId());
+        assertEquals("gear_balancer:r/0/mainhand", added.modifierId());
         List<StatLine> armor = List.of(new StatLine("head", Keys.ARMOR, StatLine.Op.ADD, 3, "minecraft:armor.helmet"));
         List<StatLine> outArmor = RuleMath.apply(armor, steps(one("{\"attribute\":\"minecraft:generic.max_health\",\"op\":\"add\",\"value\":4}")), Fixtures::base, "head", "a:sword", null);
         assertEquals("head", outArmor.get(1).slot());
@@ -271,5 +271,78 @@ class RulesTest {
         assertEquals(12, damage(run(rules, sword(6))), 1.0e-9);
         Rules set = one("{\"attribute\":\"" + DAMAGE + "\",\"slot\":\"mainhand\",\"op\":\"set_shown\",\"value\":4}");
         assertEquals(4, damage(run(set, new ArrayList<>())), 1.0e-9);
+    }
+    private static final String POWER = "irons_spellbooks:spell_power";
+
+    private static double sum(List<StatLine> lines, StatLine.Op op) {
+        double out = 0;
+        for (StatLine line : lines) if (line.attribute().equals(POWER) && line.op() == op) out += line.amount();
+        return out;
+    }
+
+    @Test
+    void operationWorksOnThatOperationsLines() {
+        List<StatLine> staff = new ArrayList<>(sword(5));
+        staff.add(new StatLine("mainhand", POWER, StatLine.Op.MULTIPLY_BASE, 0.1, "irons:staff_power"));
+        List<StatLine> set = run(one("{\"attribute\":\"" + POWER + "\",\"op\":\"set_shown\",\"operation\":\"add_multiplied_base\",\"value\":0.25}"), staff);
+        assertEquals(0.25, sum(set, StatLine.Op.MULTIPLY_BASE), 1.0e-9);
+        assertEquals(1, set.stream().filter(line -> line.attribute().equals(POWER)).count());
+        assertEquals("irons:staff_power", set.stream().filter(line -> line.attribute().equals(POWER)).findFirst().orElseThrow().modifierId());
+        assertEquals(0.2, sum(run(one("{\"attribute\":\"" + POWER + "\",\"op\":\"scale_shown\",\"operation\":\"multiply_base\",\"value\":2}"), staff), StatLine.Op.MULTIPLY_BASE), 1.0e-9);
+        List<StatLine> total = run(one("{\"attribute\":\"" + POWER + "\",\"op\":\"add\",\"operation\":\"add_multiplied_total\",\"value\":0.5}"), staff);
+        assertEquals(0.5, sum(total, StatLine.Op.MULTIPLY_TOTAL), 1.0e-9);
+        assertEquals(0.1, sum(total, StatLine.Op.MULTIPLY_BASE), 1.0e-9);
+        assertTrue(run(one("{\"attribute\":\"" + POWER + "\",\"op\":\"scale_shown\",\"operation\":\"add_multiplied_total\",\"value\":2}"), staff).stream()
+                .noneMatch(line -> line.op() == StatLine.Op.MULTIPLY_TOTAL));
+        List<StatLine> armor = List.of(new StatLine("chest", Keys.ARMOR, StatLine.Op.ADD, 6, "minecraft:armor.chestplate"));
+        List<StatLine> multiplied = RuleMath.apply(armor, steps(one("{\"attribute\":\"" + Keys.ARMOR + "\",\"op\":\"set_shown\",\"operation\":\"add_multiplied_total\",\"value\":0.1}")),
+                Fixtures::base, "chest", "a:sword", null);
+        assertEquals(2, multiplied.size());
+        assertEquals(6, multiplied.get(0).amount(), 1.0e-9);
+        assertEquals(StatLine.Op.MULTIPLY_TOTAL, multiplied.get(1).op());
+    }
+
+    @Test
+    void ownModifierIdGetsItsOwnLine() {
+        List<StatLine> added = run(one("{\"attribute\":\"" + DAMAGE + "\",\"op\":\"add\",\"modifier_id\":\"mypack:bonus\",\"value\":2}"), sword(9));
+        assertEquals(3, added.size());
+        assertEquals("mypack:bonus", added.get(2).modifierId());
+        assertEquals(2, added.get(2).amount(), 1.0e-9);
+        assertEquals(11, damage(added), 1.0e-9);
+        List<StatLine> bare = run(one("{\"attribute\":\"" + DAMAGE + "\",\"op\":\"add\",\"modifier_id\":\"bonus\",\"value\":2}"), sword(9));
+        assertEquals("minecraft:bonus", bare.get(2).modifierId());
+        List<StatLine> twice = new ArrayList<>(added);
+        List<StatLine> set = run(one("{\"attribute\":\"" + DAMAGE + "\",\"op\":\"set_shown\",\"modifier_id\":\"mypack:bonus\",\"value\":15}"), twice);
+        assertEquals(15, damage(set), 1.0e-9);
+        assertEquals(8, set.get(0).amount(), 1.0e-9);
+        List<StatLine> gone = run(one("{\"attribute\":\"" + DAMAGE + "\",\"op\":\"remove\",\"modifier_id\":\"mypack:bonus\"}"), added);
+        assertEquals(9, damage(gone), 1.0e-9);
+    }
+
+    @Test
+    void oneRuleOnSeveralSlotsMakesSeparateIds() {
+        Rules rules = Fixtures.rules("{\"id\":\"luck\",\"select\":{\"items\":[\"a:helmet\",\"a:boots\"]},\"change\":{\"attribute\":\"minecraft:generic.luck\",\"op\":\"add\",\"value\":1}}");
+        String head = RuleMath.apply(List.of(new StatLine("head", Keys.ARMOR, StatLine.Op.ADD, 2, "minecraft:armor.helmet")), steps(rules), Fixtures::base, "head", "a:helmet", null).get(1).modifierId();
+        String feet = RuleMath.apply(List.of(new StatLine("feet", Keys.ARMOR, StatLine.Op.ADD, 1, "minecraft:armor.boots")), steps(rules), Fixtures::base, "feet", "a:boots", null).get(1).modifierId();
+        assertFalse(head.equals(feet), head);
+    }
+
+    @Test
+    void badOperationsAndIdsAreRefused() {
+        assertTrue(Fixtures.rules("{\"id\":\"r\",\"select\":{\"items\":[\"a:sword\"]},\"change\":{\"attribute\":\"" + DAMAGE + "\",\"op\":\"add\",\"operation\":\"double\",\"value\":1}}").hasErrors());
+        assertTrue(Fixtures.rules("{\"id\":\"r\",\"select\":{\"items\":[\"a:sword\"]},\"change\":{\"attribute\":\"" + DAMAGE + "\",\"op\":\"remove\",\"operation\":\"add_multiplied_base\"}}").hasErrors());
+        assertTrue(Fixtures.rules("{\"id\":\"r\",\"select\":{\"items\":[\"a:sword\"]},\"change\":{\"attribute\":\"" + DAMAGE + "\",\"op\":\"add\",\"modifier_id\":\"Bad Id\",\"value\":1}}").hasErrors());
+        assertTrue(Fixtures.rules("{\"id\":\"r\",\"select\":{\"items\":[\"a:sword\"]},\"change\":{\"field\":\"max_damage\",\"op\":\"set\",\"operation\":\"add_value\",\"value\":1}}").hasErrors());
+        assertTrue(Fixtures.rules("{\"id\":\"r\",\"select\":{\"entity\":[\"minecraft:zombie\"]},\"change\":{\"attribute\":\"" + DAMAGE + "\",\"op\":\"add\",\"modifier_id\":\"a:b\",\"value\":1}}").hasErrors());
+    }
+
+    @Test
+    void draftWritesOperationAndIdThatReadBack() {
+        String text = Draft.text(List.of(Draft.attributeRule("d", List.of("a:sword"), POWER, "mainhand", "set_shown", 0.2, null, StatLine.Op.MULTIPLY_BASE, "mypack:power")));
+        Rules rules = Rules.read(Map.of(Draft.FILE, text));
+        assertFalse(rules.hasErrors(), rules.problems.toString());
+        Rules.Change change = rules.rules.get(0).changes().get(0);
+        assertEquals(StatLine.Op.MULTIPLY_BASE, change.operation());
+        assertEquals("mypack:power", change.modifier());
     }
 }

@@ -61,6 +61,7 @@ final class FieldPatch {
     private static void patch(Item item, ItemFields original, List<RuleMath.Step> steps, String id) {
         if (steps.stream().allMatch(step -> untouched(step.change().field()))) return;
         Integer damage = original.maxDamage() > 0 ? original.maxDamage() : null;
+        boolean hadDamage = damage != null;
         Integer stack = original.maxStack();
         boolean fire = original.fireResistant();
         FoodProperties oldFood = original.food();
@@ -123,8 +124,13 @@ final class FieldPatch {
             }
         }
         if (damage != null && stack != null && stack > 1) {
-            Common.LOGGER.warn("Gear Balancer rules: {} cannot have durability and stack more than 1. Stack size stays 1", id);
-            stack = 1;
+            if (hadDamage) {
+                Common.LOGGER.warn("Gear Balancer rules: {} cannot have durability and stack more than 1. Stack size stays 1", id);
+                stack = 1;
+            } else {
+                Common.LOGGER.warn("Gear Balancer rules: {} stacks to {}, so it cannot get durability. Set its stack size to 1 first", id, stack);
+                damage = null;
+            }
         }
         int maxDamage = damage == null ? 0 : damage;
         int maxStack = damage != null ? 1 : stack == null ? 1 : stack;

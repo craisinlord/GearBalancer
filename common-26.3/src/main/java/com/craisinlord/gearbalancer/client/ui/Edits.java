@@ -7,6 +7,7 @@ import com.craisinlord.gearbalancer.core.Keys;
 import com.craisinlord.gearbalancer.core.Projectiles;
 import com.craisinlord.gearbalancer.core.Sheet;
 import com.craisinlord.gearbalancer.core.Stat;
+import com.craisinlord.gearbalancer.core.StatLine;
 import com.craisinlord.gearbalancer.core.Tools;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -173,7 +174,7 @@ final class Edits {
             screen.say(Words.t("edit.number"));
             return;
         }
-        double scale = Cells.scale(column);
+        double scale = Cells.typed(column);
         if (scale > 0) value /= scale;
         if (drafts.cell(entry, column, value)) screen.changed();
         else screen.say(Words.t("edit.number"));
@@ -182,12 +183,12 @@ final class Edits {
     private static String current(Entry entry, String column) {
         if (column.equals(Sheet.TIER)) return entry.tier == null ? "" : entry.tier;
         Stat now = entry.stat(column);
-        double scale = Cells.scale(column);
+        double scale = Cells.typed(column);
         return now.known() ? Csv.number(Math.round(now.value() * (scale > 0 ? scale : 1) * 1000.0) / 1000.0) : "";
     }
 
     void bulk(List<Entry> chosen, String column, String op, double value) {
-        double scale = Cells.scale(column);
+        double scale = Cells.typed(column);
         said(drafts.bulk(chosen, column, op, scale > 0 && !op.equals("scale") ? value / scale : value));
     }
 
@@ -196,9 +197,9 @@ final class Edits {
         screen.popup(new EditDialogs.AddAttribute(screen, entry, EditDialogs.armorSet(screen, entry)));
     }
 
-    void addAttribute(List<Entry> targets, String attribute, double value) {
-        double scale = Cells.scale(attribute);
-        int count = drafts.cells(targets, attribute, scale > 0 ? value / scale : value);
+    void addAttribute(List<Entry> targets, String attribute, double value, StatLine.Op operation, String modifier) {
+        double scale = Cells.typed(operation == StatLine.Op.ADD ? attribute : Keys.percent(attribute));
+        int count = drafts.added(targets, attribute, scale > 0 ? value / scale : value, operation, modifier);
         screen.changed();
         screen.say(count == 0 ? Words.t("edit.number") : Words.t("edit.add.done", Words.column(attribute), count));
     }

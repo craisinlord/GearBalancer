@@ -5,8 +5,10 @@ import com.craisinlord.gearbalancer.core.ArmorSets;
 import com.craisinlord.gearbalancer.core.Csv;
 import com.craisinlord.gearbalancer.core.Entry;
 import com.craisinlord.gearbalancer.core.Keys;
+import com.craisinlord.gearbalancer.core.Rules;
 import com.craisinlord.gearbalancer.core.Sheet;
 import com.craisinlord.gearbalancer.core.Stat;
+import com.craisinlord.gearbalancer.core.StatLine;
 import com.craisinlord.gearbalancer.core.Tools;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -94,6 +96,8 @@ final class EditDialogs {
         private static final int ROWS = 8;
         private static final String SEARCH = "add:search";
         private static final String VALUE = "add:value";
+        private static final String ID = "add:id";
+        private static final List<StatLine.Op> OPERATIONS = List.of(StatLine.Op.ADD, StatLine.Op.MULTIPLY_BASE, StatLine.Op.MULTIPLY_TOTAL);
         private final BalanceScreen screen;
         private final Entry entry;
         private final List<Entry> set;
@@ -103,6 +107,8 @@ final class EditDialogs {
         private String filter = "";
         private String chosen = "";
         private String value = "";
+        private String modifier = "";
+        private int operation;
         private int cursor = -1;
         private boolean reveal;
         private int scope;
@@ -125,7 +131,7 @@ final class EditDialogs {
         boolean shade() { return true; }
 
         @Override
-        void layout(Kit kit) { center(kit, 300, 214 + (set.size() > 1 ? 20 : 0)); }
+        void layout(Kit kit) { center(kit, 300, 254 + (set.size() > 1 ? 20 : 0)); }
 
         private void filter(String text) {
             filter = text;
@@ -136,8 +142,9 @@ final class EditDialogs {
 
         private void choose(String id) {
             chosen = id;
-            Stat now = entry.stat(id);
-            double scale = Cells.scale(id);
+            String column = column();
+            Stat now = entry.stat(column);
+            double scale = Cells.typed(column);
             if (value.isBlank() && now.known()) value = Csv.number(Math.round(now.value() * (scale > 0 ? scale : 1) * 1000.0) / 1000.0);
             screen.kit.focus.start(VALUE, true);
         }
@@ -173,8 +180,18 @@ final class EditDialogs {
             if (shown.isEmpty()) kit.text(Words.t("pick.none"), x + 9, top + 4, w - 18, Theme.soft);
             kit.unclip();
             int at = top + area + 8;
+            List<String> how = Words.all("edit.add.op.", List.of("add", "base", "total"));
+            kit.text(Words.t("edit.add.how"), x + 9, at + 4, 60, Theme.soft);
+            kit.controls.segments(x + 70, at, how, operation, index -> operation = index);
+            if (kit.hover(x + 70, at, kit.controls.segmentsWidth(how), Kit.CONTROL)) kit.tooltip(Words.t("edit.add.op.tip"));
+            at += 20;
             kit.text(Words.t("edit.bulk.value"), x + 9, at + 4, 60, Theme.soft);
-            kit.focus.field(VALUE, x + 70, at, w - 79, value, new Focus.Field().max(40).hint(chosen.isEmpty() ? Words.t("edit.add.pick") : "10").enter(this::apply), text -> value = text);
+            kit.focus.field(VALUE, x + 70, at, w - 79, value, new Focus.Field().max(40).hint(chosen.isEmpty() ? Words.t("edit.add.pick") : operation == 0 ? "10" : "15%").enter(this::apply), text -> value = text);
+            at += 20;
+            boolean badId = !modifier.isBlank() && Rules.modifierId(modifier) == null;
+            kit.text(Words.t(badId ? "edit.add.id.bad" : "edit.add.id"), x + 9, at + 4, 60, badId ? Theme.error : Theme.soft);
+            if (kit.hover(x + 9, at, 60, Kit.CONTROL)) kit.tooltip(Words.t(badId ? "edit.add.id.rule" : "edit.add.id.tip"));
+            kit.focus.field(ID, x + 70, at, w - 79, modifier, new Focus.Field().max(80).hint(Words.t(scope == 1 ? "edit.add.id.set" : "edit.add.id.blank")).enter(this::apply), text -> modifier = text);
             if (set.size() > 1) {
                 at += 20;
                 kit.text(Words.t("edit.add.to"), x + 9, at + 4, 60, Theme.soft);
@@ -196,8 +213,11 @@ final class EditDialogs {
         List<String> shown() { return shown; }
         int setSize() { return set.size(); }
         void wholeSet(boolean on) { scope = on && set.size() > 1 ? 1 : 0; }
+        void type(int index) { operation = Math.max(0, Math.min(OPERATIONS.size() - 1, index)); }
 
-        private boolean ready() { return !chosen.isEmpty() && parse() != null; }
+        private boolean ready() { return !chosen.isEmpty() && parse() != null && (modifier.isBlank() || Rules.modifierId(modifier) != null); }
+
+        private String column() { return operation == 0 ? chosen : Keys.percent(chosen); }
 
         private Double parse() {
             try {
@@ -210,7 +230,7 @@ final class EditDialogs {
         private void apply() {
             if (!ready()) return;
             screen.closePopup(this);
-            screen.edits.addAttribute(scope == 1 ? set : List.of(entry), chosen, parse());
+            screen.edits.addAttribute(scope == 1 ? set : List.of(entry), chosen, parse(), OPERATIONS.get(operation), modifier.isBlank() ? "" : Rules.modifierId(modifier));
         }
 
         @Override

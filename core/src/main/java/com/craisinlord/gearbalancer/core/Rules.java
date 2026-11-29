@@ -60,6 +60,10 @@ public final class Rules {
             MINING, List.of("set", "multiply"), PLACED, List.of("replace", "remove"));
     public static final Map<String, List<String>> RECIPE_FIELDS = Map.of(RECIPE, List.of("remove"), INGREDIENT, List.of("replace"), RESULT, List.of("replace"));
     private static final Map<String, List<String>> MOB_FIELDS = Map.of(REMOVAL, List.of("remove"), LIMIT, List.of("set"));
+    public static final List<String> OPERATIONS = List.of("add_value", "add_multiplied_base", "add_multiplied_total");
+    private static final List<String> OPERATION_OPS = List.of("set_shown", "scale_shown", "add");
+    private static final List<String> MODIFIER_OPS = List.of("set_shown", "scale_shown", "add", "set_raw", "multiply_base", "multiply_total", "remove");
+    private static final Pattern MODIFIER_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Map<String, String> OP_TARGETS = Map.of("depends_on", "from", "copy", "from", "inject", "from", "convert", "to");
     private static final Map<String, String> FIELD_TARGETS = Map.of(INGREDIENT, "from", EFFECT, "effect", PLACED, "block", LIMIT, "group");
     private static final Map<String, String> FIELD_WORDS = Map.of(INGREDIENT, "to", LIMIT, "message");
@@ -187,25 +191,31 @@ public final class Rules {
         }
     }
 
-    public record Change(String attribute, String field, String slot, String op, double value, String target, String text, Pattern match, int line, int duration, int amplifier) {
+    public record Change(String attribute, String field, String slot, String op, double value, String target, String text, Pattern match, int line, int duration, int amplifier,
+                         StatLine.Op operation, String modifier) {
         public Change(String attribute, String field, String slot, String op, double value) {
-            this(attribute, field, slot, op, value, null, null, null, -1, 0, 0);
+            this(attribute, field, slot, op, value, null, null, null, -1, 0, 0, null, null);
+        }
+
+        public StatLine.Op lineOp() {
+            return operation == null ? StatLine.Op.ADD : operation;
         }
 
         @Override
         public boolean equals(Object other) {
             return other instanceof Change that && Objects.equals(attribute, that.attribute) && Objects.equals(field, that.field) && Objects.equals(slot, that.slot)
                     && Objects.equals(op, that.op) && Double.compare(value, that.value) == 0 && Objects.equals(target, that.target) && Objects.equals(text, that.text)
-                    && samePattern(match, that.match) && line == that.line && duration == that.duration && amplifier == that.amplifier;
+                    && samePattern(match, that.match) && line == that.line && duration == that.duration && amplifier == that.amplifier
+                    && operation == that.operation && Objects.equals(modifier, that.modifier);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(attribute, field, slot, op, value, target, text, patternKey(match), line, duration, amplifier);
+            return Objects.hash(attribute, field, slot, op, value, target, text, patternKey(match), line, duration, amplifier, operation, modifier);
         }
 
         public Change withSlot(String next) {
-            return new Change(attribute, field, next, op, value, target, text, match, line, duration, amplifier);
+            return new Change(attribute, field, next, op, value, target, text, match, line, duration, amplifier, operation, modifier);
         }
 
         public boolean isField() {
@@ -525,8 +535,60 @@ public final class Rules {
             return null;
         }
         String slot = text(object, "slot").toLowerCase(Locale.ROOT);
+        StatLine.Op operation = null;
+        String modifier = null;
+        String operationText = text(object, "operation");
+        String modifierText = text(object, "modifier_id");
+        if (!operationText.isEmpty() || !modifierText.isEmpty()) {
+            if (mobRule || attribute.isEmpty()) {
+                problems.add(new Problem(file, line, where + "\"operation\" and \"modifier_id\" are for item attribute changes", true));
+                return null;
+            }
+            if (!operationText.isEmpty()) {
+                operation = operation(operationText);
+                if (operation == null) {
+                    problems.add(new Problem(file, line, where + "unknown operation \"" + operationText + "\". Known: " + String.join(", ", OPERATIONS), true));
+                    return null;
+                }
+                if (!OPERATION_OPS.contains(op)) {
+                    problems.add(new Problem(file, line, where + "\"operation\" works with ops " + String.join(", ", OPERATION_OPS), true));
+                    return null;
+                }
+                if (operation == StatLine.Op.ADD) operation = null;
+            }
+            if (!modifierText.isEmpty()) {
+                modifier = modifierId(modifierText);
+                if (modifier == null) {
+                    problems.add(new Problem(file, line, where + "\"modifier_id\" must look like namespace:path, using a-z, 0-9, _ . - and / in the path", true));
+                    return null;
+                }
+                if (!MODIFIER_OPS.contains(op)) {
+                    problems.add(new Problem(file, line, where + "\"modifier_id\" works with ops " + String.join(", ", MODIFIER_OPS), true));
+                    return null;
+                }
+            }
+        }
         return new Change(attribute.isEmpty() ? null : attribute, field.isEmpty() ? null : field, slot.isEmpty() ? "auto" : slot, op, value, target.isEmpty() ? null : target,
-                words.isEmpty() ? null : words, match, lineAt, duration, amplifier);
+                words.isEmpty() ? null : words, match, lineAt, duration, amplifier, operation, modifier);
+    }
+
+    public static StatLine.Op operation(String text) {
+        return switch (text.trim().toLowerCase(Locale.ROOT)) {
+            case "add_value", "addition", "add" -> StatLine.Op.ADD;
+            case "add_multiplied_base", "multiply_base" -> StatLine.Op.MULTIPLY_BASE;
+            case "add_multiplied_total", "multiply_total" -> StatLine.Op.MULTIPLY_TOTAL;
+            default -> null;
+        };
+    }
+
+    public static String operationName(StatLine.Op op) {
+        return OPERATIONS.get(op.ordinal());
+    }
+
+    public static String modifierId(String text) {
+        String clean = text.trim();
+        if (!clean.contains(":")) clean = "minecraft:" + clean;
+        return MODIFIER_ID.matcher(clean).matches() ? clean : null;
     }
 
     private static List<String> ops(Select select, String field) {

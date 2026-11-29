@@ -325,7 +325,7 @@ public final class Drafts {
     public static boolean editable(String column) {
         if (FIELDS.containsKey(column) || Projectiles.column(column)) return true;
         if (column.equals(Keys.DPS)) return false;
-        return column.contains(":") && !column.endsWith("%") && !Sheet.isText(column);
+        return column.contains(":") && !Sheet.isText(column);
     }
 
     private static String curioSlot(Entry entry, String column) {
@@ -341,7 +341,7 @@ public final class Drafts {
     }
 
     public boolean cell(Entry entry, String column, double value) {
-        JsonObject rule = cellRule(entry, column, value);
+        JsonObject rule = keepOwnId(cellRule(entry, column, value));
         if (rule == null) return false;
         draft.put(rule);
         persist();
@@ -353,7 +353,7 @@ public final class Drafts {
         Set<String> ids = new HashSet<>();
         for (Entry entry : entries) {
             if (entry.variant != 0 || !ids.add(entry.id)) continue;
-            JsonObject rule = cellRule(entry, column, value);
+            JsonObject rule = keepOwnId(cellRule(entry, column, value));
             if (rule != null) made.add(rule);
         }
         if (made.isEmpty()) return 0;
@@ -362,12 +362,62 @@ public final class Drafts {
         return made.size();
     }
 
+    public int added(List<Entry> entries, String attribute, double value, StatLine.Op operation, String modifier) {
+        if (operation == StatLine.Op.ADD && modifier.isBlank()) return cells(entries, attribute, value);
+        String column = operation == StatLine.Op.ADD ? attribute : Keys.percent(attribute);
+        List<JsonObject> made = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        for (Entry entry : entries) {
+            if (entry.variant != 0 || !ids.add(entry.id)) continue;
+            Entry live = entry.original != null ? entry.original : entry;
+            String slot = RuleMath.slotFor(live.after, attribute, "auto", live.wornSlot);
+            String own = modifier.isBlank() ? null : entries.size() > 1 ? modifier + "_" + slot.replace(':', '_') : modifier;
+            made.add(Draft.attributeRule(Draft.cellId(entry.id, column), List.of(entry.id), attribute, Slots.REAL.contains(slot) ? slot : "auto", "set_shown", value, null, operation, own));
+        }
+        if (made.isEmpty()) return 0;
+        draft.putAll(made);
+        persist();
+        return made.size();
+    }
+
+    // Typing over a cell keeps the modifier id the pack maker gave it
+    private JsonObject keepOwnId(JsonObject rule) {
+        if (rule == null || !rule.has("change") || !rule.get("change").isJsonObject()) return rule;
+        String id = rule.get("id").getAsString();
+        for (JsonObject old : draft.rules()) {
+            if (!old.has("id") || !id.equals(old.get("id").getAsString()) || !old.has("change") || !old.get("change").isJsonObject()) continue;
+            JsonObject was = old.getAsJsonObject("change");
+            if (was.has("modifier_id")) rule.getAsJsonObject("change").add("modifier_id", was.get("modifier_id"));
+        }
+        return rule;
+    }
+
+    private static StatLine.Op percentOp(List<Entry> entries, String attribute) {
+        boolean total = false;
+        for (Entry entry : entries) {
+            Entry live = entry.original != null ? entry.original : entry;
+            for (StatLine line : live.after) {
+                if (!line.attribute().equals(attribute)) continue;
+                if (line.op() == StatLine.Op.MULTIPLY_BASE) return StatLine.Op.MULTIPLY_BASE;
+                if (line.op() == StatLine.Op.MULTIPLY_TOTAL) total = true;
+            }
+        }
+        return total ? StatLine.Op.MULTIPLY_TOTAL : StatLine.Op.MULTIPLY_BASE;
+    }
+
     private static JsonObject cellRule(Entry entry, String column, double value) {
         String id = Draft.cellId(entry.id, column);
         if (Projectiles.column(column)) {
             Guns.Edit edit = Projectiles.edit(entry, column, "set", value);
             if (edit == null) return null;
             return Draft.fieldRule(id, List.of(entry.id), edit.field(), edit.op(), edit.value());
+        }
+        if (column.endsWith("%")) {
+            if (entry.liveKinds.contains("mob")) return null;
+            Entry live = entry.original != null ? entry.original : entry;
+            String attribute = column.substring(0, column.length() - 1);
+            String slot = RuleMath.slotFor(live.after, attribute, "auto", live.wornSlot);
+            return Draft.attributeRule(id, List.of(entry.id), attribute, Slots.REAL.contains(slot) ? slot : "auto", "set_shown", value, null, percentOp(List.of(entry), attribute), null);
         }
         if (entry.liveKinds.contains("mob")) return Draft.mobRule(id, List.of(entry.id), column, "set_base", value);
         if (FIELDS.containsKey(column)) return Draft.fieldRule(id, List.of(entry.id), FIELDS.get(column), "set", value);
@@ -394,13 +444,18 @@ public final class Drafts {
         if (!mobs && chosen.stream().anyMatch(entry -> entry.liveKinds.contains("mob"))) return new Said("edit.bulk.mixed");
         if (Projectiles.column(column)) return ranged(chosen, column, op, value, id);
         if (mobs) {
-            if (op.equals("remove") || FIELDS.containsKey(column)) return null;
+            if (op.equals("remove") || FIELDS.containsKey(column) || column.endsWith("%")) return null;
             String mobOp = switch (op) {
                 case "set" -> "set_base";
                 case "scale" -> "scale_base";
                 default -> "offset_base";
             };
             draft.put(Draft.mobRule(id, items, column, mobOp, value));
+        } else if (column.endsWith("%")) {
+            if (op.equals("remove")) return null;
+            String attribute = column.substring(0, column.length() - 1);
+            String attributeOp = op.equals("set") ? "set_shown" : op.equals("scale") ? "scale_shown" : "add";
+            draft.put(Draft.attributeRule(id, items, attribute, "auto", attributeOp, value, null, percentOp(chosen, attribute), null));
         } else if (FIELDS.containsKey(column)) {
             String fieldOp = switch (op) {
                 case "scale" -> "multiply";

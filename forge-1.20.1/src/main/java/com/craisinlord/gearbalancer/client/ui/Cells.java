@@ -36,6 +36,10 @@ final class Cells {
         });
     }
 
+    static double typed(String column) {
+        return column.endsWith("%") ? 100 : scale(column);
+    }
+
     static String number(String column, Stat stat) {
         if (!stat.known()) return "?";
         double scale = scale(column);

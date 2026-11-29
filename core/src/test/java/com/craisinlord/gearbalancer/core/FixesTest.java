@@ -124,7 +124,12 @@ class FixesTest {
         assertEquals(32.0, out.plain.get(Keys.STACK));
         Rules set = read("{\"rules\":[{\"id\":\"d\",\"select\":{\"items\":[\"minecraft:arrow\"]},\"change\":{\"field\":\"max_damage\",\"op\":\"set\",\"value\":10}}]}");
         Entry durable = Preview.apply(arrow, set.rules, new Rules.Facts("minecraft:arrow", "minecraft", Set.of()), Fixtures::base, "");
-        assertEquals(10.0, durable.plain.get(Keys.DURABILITY));
-        assertEquals(1.0, durable.plain.get(Keys.STACK));
+        assertFalse(durable.plain.containsKey(Keys.DURABILITY));
+        assertEquals(64.0, durable.plain.get(Keys.STACK));
+        Rules single = read("{\"rules\":[{\"id\":\"d\",\"select\":{\"items\":[\"minecraft:arrow\"]},\"change\":[{\"field\":\"max_stack_size\",\"op\":\"set\",\"value\":1},"
+                + "{\"field\":\"max_damage\",\"op\":\"set\",\"value\":10}]}]}");
+        Entry worn = Preview.apply(arrow, single.rules, new Rules.Facts("minecraft:arrow", "minecraft", Set.of()), Fixtures::base, "");
+        assertEquals(10.0, worn.plain.get(Keys.DURABILITY));
+        assertEquals(1.0, worn.plain.get(Keys.STACK));
     }
 }

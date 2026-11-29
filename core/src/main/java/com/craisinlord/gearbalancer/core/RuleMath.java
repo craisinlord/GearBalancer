@@ -28,6 +28,7 @@ public final class RuleMath {
     }
 
     public static String modifierId(Rules.Rule rule, Rules.Change change, int index) {
+        if (change.modifier() != null) return change.modifier();
         String clean = UNSAFE.matcher(rule.id().toLowerCase(Locale.ROOT)).replaceAll("_");
         return NAMESPACE + ":" + clean + "/" + index;
     }
@@ -83,16 +84,26 @@ public final class RuleMath {
         return out;
     }
 
+    private static String lineId(Step step, String slot) {
+        if (step.change().modifier() != null) return step.modifierId();
+        return step.modifierId() + "/" + UNSAFE.matcher(slot.toLowerCase(Locale.ROOT)).replaceAll("_");
+    }
+
     private static void one(List<StatLine> out, Step step, String attribute, String slot, double base, ToDoubleFunction<String> bases) {
         Rules.Change change = step.change();
         double value = change.value();
+        String own = change.modifier();
+        if (change.operation() != null) {
+            multiplied(out, step, attribute, slot, change.operation());
+            return;
+        }
         switch (change.op()) {
-            case "remove" -> out.removeIf(line -> covers(line, attribute, slot));
+            case "remove" -> out.removeIf(line -> covers(line, attribute, slot) && (own == null || line.modifierId().equals(own)));
             case "set_raw" -> {
                 String keep = null;
                 for (StatLine line : out) if (keep == null && line.attribute().equals(attribute) && line.slot().equals(slot) && line.op() == StatLine.Op.ADD) keep = line.modifierId();
                 out.removeIf(line -> covers(line, attribute, slot));
-                out.add(new StatLine(slot, attribute, StatLine.Op.ADD, value, keep != null ? keep : step.modifierId()));
+                out.add(new StatLine(slot, attribute, StatLine.Op.ADD, value, own != null ? own : keep != null ? keep : lineId(step, slot)));
             }
             case "add" -> fold(out, step, attribute, slot, value);
             case "depends_on" -> {
@@ -106,8 +117,10 @@ public final class RuleMath {
                 out.removeIf(line -> covers(line, attribute, slot));
                 if (Math.abs(part * value) > 1.0e-12) fold(out, step, to, slot, part * value);
             }
-            case "multiply_base" -> out.add(new StatLine(slot, attribute, StatLine.Op.MULTIPLY_BASE, value, step.modifierId()));
-            case "multiply_total" -> out.add(new StatLine(slot, attribute, StatLine.Op.MULTIPLY_TOTAL, value, step.modifierId()));
+            case "multiply_base", "multiply_total" -> {
+                if (own != null) out.removeIf(line -> covers(line, attribute, slot) && line.modifierId().equals(own));
+                out.add(new StatLine(slot, attribute, change.op().equals("multiply_base") ? StatLine.Op.MULTIPLY_BASE : StatLine.Op.MULTIPLY_TOTAL, value, lineId(step, slot)));
+            }
             case "set_shown", "scale_shown" -> {
                 if (change.op().equals("scale_shown") && matching(out, attribute, slot).isEmpty()) break;
                 if (!withBase(attribute, slot)) {
@@ -118,11 +131,11 @@ public final class RuleMath {
                 }
                 double now = shown(out, attribute, slot, base);
                 double wanted = change.op().equals("set_shown") ? value : now * value;
-                List<StatLine> own = matching(out, attribute, slot);
+                List<StatLine> lines = matching(out, attribute, slot);
                 double adds = 0;
                 double multiplyBase = 0;
                 double multiplyTotal = 1;
-                for (StatLine line : own) {
+                for (StatLine line : lines) {
                     switch (line.op()) {
                         case ADD -> adds += line.amount();
                         case MULTIPLY_BASE -> multiplyBase += line.amount();
@@ -132,7 +145,7 @@ public final class RuleMath {
                 double factor = (1 + multiplyBase) * multiplyTotal;
                 if (Math.abs(factor) < 1.0e-9) {
                     out.removeIf(line -> covers(line, attribute, slot));
-                    out.add(new StatLine(slot, attribute, StatLine.Op.ADD, wanted - base, step.modifierId()));
+                    out.add(new StatLine(slot, attribute, StatLine.Op.ADD, wanted - base, lineId(step, slot)));
                 } else {
                     double delta = wanted / factor - (base + adds);
                     if (Math.abs(delta) > 1.0e-12) fold(out, step, attribute, slot, delta);
@@ -143,15 +156,40 @@ public final class RuleMath {
         }
     }
 
+    // A change with its own percent operation works on the sum of the item's lines of that operation
+    private static void multiplied(List<StatLine> out, Step step, String attribute, String slot, StatLine.Op op) {
+        Rules.Change change = step.change();
+        String own = change.modifier();
+        double now = 0;
+        boolean any = false;
+        for (StatLine line : out) {
+            if (covers(line, attribute, slot) && line.op() == op && (own == null || line.modifierId().equals(own))) {
+                now += line.amount();
+                any = true;
+            }
+        }
+        double delta = switch (change.op()) {
+            case "set_shown" -> change.value() - now;
+            case "scale_shown" -> any ? now * change.value() - now : 0;
+            default -> change.value();
+        };
+        if (Math.abs(delta) > 1.0e-12) fold(out, step, attribute, slot, op, delta);
+    }
+
     private static void fold(List<StatLine> out, Step step, String attribute, String slot, double delta) {
+        fold(out, step, attribute, slot, StatLine.Op.ADD, delta);
+    }
+
+    private static void fold(List<StatLine> out, Step step, String attribute, String slot, StatLine.Op op, double delta) {
+        String own = step.change().modifier();
         for (int index = 0; index < out.size(); index++) {
             StatLine line = out.get(index);
-            if (line.attribute().equals(attribute) && line.slot().equals(slot) && line.op() == StatLine.Op.ADD) {
-                out.set(index, new StatLine(line.slot(), attribute, StatLine.Op.ADD, line.amount() + delta, line.modifierId()));
+            if (line.attribute().equals(attribute) && line.slot().equals(slot) && (own != null ? line.modifierId().equals(own) : line.op() == op)) {
+                out.set(index, new StatLine(line.slot(), attribute, op, (line.op() == op ? line.amount() : 0) + delta, line.modifierId()));
                 return;
             }
         }
-        out.add(new StatLine(slot, attribute, StatLine.Op.ADD, delta, step.modifierId()));
+        out.add(new StatLine(slot, attribute, op, delta, lineId(step, slot)));
     }
 
     public static boolean scales(Rules.Change change) {

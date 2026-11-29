@@ -202,10 +202,17 @@ public final class Draft {
     }
 
     public static JsonObject attributeRule(String id, List<String> items, String attribute, String slot, String op, double value, Map<String, Double> was) {
+        return attributeRule(id, items, attribute, slot, op, value, was, null, null);
+    }
+
+    public static JsonObject attributeRule(String id, List<String> items, String attribute, String slot, String op, double value, Map<String, Double> was, StatLine.Op operation,
+                                           String modifier) {
         JsonObject change = new JsonObject();
         change.addProperty("attribute", attribute);
         if (slot != null && !slot.equals("auto")) change.addProperty("slot", slot);
         change.addProperty("op", op);
+        if (operation != null && operation != StatLine.Op.ADD) change.addProperty("operation", Rules.operationName(operation));
+        if (modifier != null && !modifier.isBlank()) change.addProperty("modifier_id", modifier);
         if (!op.equals("remove")) change.addProperty("value", value);
         JsonObject rule = rule(id, "items", items, change);
         if (was != null && !was.isEmpty()) {

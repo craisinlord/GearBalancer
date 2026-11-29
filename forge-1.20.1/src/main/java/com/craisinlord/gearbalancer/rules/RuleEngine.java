@@ -49,6 +49,7 @@ import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.ShieldItem;
@@ -382,7 +383,26 @@ public final class RuleEngine {
     }
 
     private static ItemStack fresh(ItemStack stack) {
-        return stack.copy();
+        ItemStack copy = stack.copy();
+        dropStaleDamage(copy);
+        return copy;
+    }
+
+    // A stack made while a rule gave its item durability keeps Damage 0, which stops it stacking with new ones
+    private static boolean dropStaleDamage(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || stack.getMaxDamage() > 0 || !tag.contains("Damage", Tag.TAG_ANY_NUMERIC) || tag.getInt("Damage") != 0) return false;
+        tag.remove("Damage");
+        if (tag.isEmpty()) stack.setTag(null);
+        return true;
+    }
+
+    public static void dropStaleDamage(ServerPlayer player) {
+        boolean changed = false;
+        Inventory inventory = player.getInventory();
+        for (int index = 0; index < inventory.getContainerSize(); index++) changed |= dropStaleDamage(inventory.getItem(index));
+        for (int index = 0; index < player.getEnderChestInventory().getContainerSize(); index++) changed |= dropStaleDamage(player.getEnderChestInventory().getItem(index));
+        if (changed) player.inventoryMenu.broadcastFullState();
     }
 
     public static Attribute holder(String name) {
